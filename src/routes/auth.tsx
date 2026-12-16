@@ -1,3 +1,4 @@
+import { toast } from "sonner";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState, type FormEvent } from "react";
 import { ArrowRight, Building2, CheckCircle2, GraduationCap, Loader2 } from "lucide-react";
@@ -59,6 +60,14 @@ function AuthPage() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
+  // Every form message is also shown as a toast, so it is seen even when the inline text is off-screen.
+  useEffect(() => {
+    if (error) toast.error(error);
+  }, [error]);
+  useEffect(() => {
+    if (notice) toast.success(notice);
+  }, [notice]);
+
   // Signed-in users go straight to their dashboard (except while setting a new password).
   useEffect(() => {
     if (!loading && session && profile && mode !== "update")
@@ -105,6 +114,7 @@ function AuthPage() {
         });
         if (err) return setError(explain(err.message));
         track("account_sign_in", { method: "password" });
+        toast.success(a.signedIn);
       } else if (mode === "signup") {
         const { data, error: err } = await supabase.auth.signUp({
           email: cleanEmail,
@@ -119,6 +129,7 @@ function AuthPage() {
         if (data.user && data.user.identities?.length === 0) return setError(a.alreadyRegistered);
         track("account_sign_up", { role, method: "password" });
         if (!data.session) setNotice(a.checkEmail);
+        else toast.success(a.signedUp);
       } else if (mode === "reset") {
         const { error: err } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
           redirectTo: redirectTo("/auth?mode=update"),
