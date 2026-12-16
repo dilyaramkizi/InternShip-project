@@ -5,7 +5,7 @@ export const parseView = (value: unknown): View => value === 'company' ? 'compan
 export const pilotRules = {
   studentCost: 0, companyPilotCost: 0, confirmationBusinessDays: 1, eligibleYears: [3, 4], requiredInternships: 2,
   programs: ['Cybersecurity', 'Digital Engineering', 'Digital Management and Design', 'Statistics and Data Science', 'Applied Mathematics in the Digital Economy'],
-  applicationStatuses: ['Sent', 'Viewed', 'Interview', 'Offer', 'Declined'], formats: ['office', 'hybrid', 'remote'],
+  applicationStatuses: ['Sent', 'Viewed', 'Interview', 'Offer', 'Declined'], studentDecisions: ['Accepted', 'OfferDeclined'], formats: ['office', 'hybrid', 'remote'],
 } as const;
 export const submissionSchema = z
   .object({

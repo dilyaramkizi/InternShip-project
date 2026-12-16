@@ -36,6 +36,13 @@
       "when": 1797410000000,
       "tag": "0004_fix_applications_rls_recursion",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797420000000,
+      "tag": "0005_offer_response",
+      "breakpoints": true
     }
   ]
 }

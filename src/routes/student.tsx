@@ -564,7 +564,7 @@ function useStatusChangeToasts(applications: Application[], userId: string, read
   }, [applications, userId, ready, t]);
 }
 
-const steps = ["Sent", "Viewed", "Interview", "Offer"] as const;
+const steps = ["Sent", "Viewed", "Interview", "Offer", "Accepted"] as const;
 const seenKey = (userId: string) => `internship:seen-status:${userId}`;
 
 function Applications({
@@ -581,6 +581,25 @@ function Applications({
   const t = useT();
   const s = t.student;
   const [refreshing, setRefreshing] = useState(false);
+  const [answering, setAnswering] = useState<string | null>(null);
+
+  async function answer(a: Application, accept: boolean) {
+    if (!accept && !window.confirm(s.confirmDecline)) return;
+    setAnswering(a.id);
+    try {
+      const { error } = await supabase.rpc("respond_to_offer", { app_id: a.id, accept });
+      if (error) {
+        console.error("Offer response failed", error);
+        toast.error(error.hint === "slots_full" ? s.slotsFull : t.auth.genericError);
+      } else toast.success(accept ? s.offerAccepted : s.offerDeclined);
+      await refresh();
+    } catch (err) {
+      console.error("Offer response failed", err);
+      toast.error(t.auth.genericError);
+    } finally {
+      setAnswering(null);
+    }
+  }
 
   async function reload() {
     setRefreshing(true);
@@ -609,7 +628,7 @@ function Applications({
     [s.summary.total, applications.length],
     [s.summary.review, count("Sent", "Viewed")],
     [s.summary.interview, count("Interview")],
-    [s.summary.offer, count("Offer")],
+    [s.summary.offer, count("Offer", "Accepted")],
   ] as const;
 
   return (
@@ -637,7 +656,7 @@ function Applications({
       </div>
       <div className="track-list">
         {applications.map((a) => {
-          const declined = a.status === "Declined";
+          const declined = a.status === "Declined" || a.status === "OfferDeclined";
           const reached = steps.indexOf(a.status as (typeof steps)[number]);
           return (
             <article key={a.id} className="soft-card track-card">
@@ -666,6 +685,28 @@ function Applications({
                 ))}
               </ol>
               <p className="track-hint">{s.statusHint[a.status]}</p>
+              {a.status === "Offer" && (
+                <div className="track-offer">
+                  <Button
+                    variant="notice"
+                    type="button"
+                    disabled={answering !== null}
+                    onClick={() => void answer(a, true)}
+                  >
+                    {answering === a.id ? <Loader2 className="animate-spin" /> : <CheckCircle2 />}
+                    {s.acceptOffer}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    type="button"
+                    className="rounded-full"
+                    disabled={answering !== null}
+                    onClick={() => void answer(a, false)}
+                  >
+                    {s.declineOffer}
+                  </Button>
+                </div>
+              )}
               <button
                 type="button"
                 className="ix-more self-start"
