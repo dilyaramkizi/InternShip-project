@@ -89,7 +89,10 @@ function AuthPage() {
     if (/already registered|already been registered/i.test(message)) return a.alreadyRegistered;
     if (/narxoz/i.test(message)) return a.narxozOnly;
     if (/password/i.test(message) && /least|short/i.test(message)) return a.shortPassword;
-    return a.genericError;
+    if (/rate limit|too many|security purposes/i.test(message)) return a.rateLimited;
+    if (/database error/i.test(message)) return a.signupDbError;
+    if (/redirect/i.test(message)) return a.redirectError;
+    return `${a.genericError} (${message})`;
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -112,7 +115,10 @@ function AuthPage() {
           email: cleanEmail,
           password,
         });
-        if (err) return setError(explain(err.message));
+        if (err) {
+          console.error("Auth error", err);
+          return setError(explain(err.message));
+        }
         track("account_sign_in", { method: "password" });
         toast.success(a.signedIn);
       } else if (mode === "signup") {
@@ -124,7 +130,10 @@ function AuthPage() {
             data: { role, full_name: name.trim() },
           },
         });
-        if (err) return setError(explain(err.message));
+        if (err) {
+          console.error("Auth error", err);
+          return setError(explain(err.message));
+        }
         // Supabase hides existing accounts behind a fake success with no identities.
         if (data.user && data.user.identities?.length === 0) return setError(a.alreadyRegistered);
         track("account_sign_up", { role, method: "password" });
@@ -134,15 +143,22 @@ function AuthPage() {
         const { error: err } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
           redirectTo: redirectTo("/auth?mode=update"),
         });
-        if (err) return setError(explain(err.message));
+        if (err) {
+          console.error("Auth error", err);
+          return setError(explain(err.message));
+        }
         setNotice(a.resetSent);
       } else {
         const { error: err } = await supabase.auth.updateUser({ password });
-        if (err) return setError(explain(err.message));
+        if (err) {
+          console.error("Auth error", err);
+          return setError(explain(err.message));
+        }
         setNotice(a.passwordSaved);
         setMode("signin");
       }
-    } catch {
+    } catch (err) {
+      console.error("Auth request failed", err);
       setError(a.genericError);
     } finally {
       setBusy(false);

@@ -169,6 +169,12 @@ const en = {
     alreadyRegistered: "This email is already registered. Sign in instead.",
     genericError: "Something went wrong. Please try again.",
     signedIn: "Signed in. Welcome back!",
+    rateLimited:
+      "Too many emails were sent in a short time. Please wait a few minutes and try again.",
+    signupDbError:
+      "We couldn’t create the profile for this account. Please contact the InternShip team.",
+    redirectError:
+      "This site address isn’t allowed for sign-in links yet. Please contact the InternShip team.",
     signedUp: "Account created. Welcome to InternShip!",
     loading: "Loading…",
   },
@@ -521,6 +527,11 @@ const ru: Dict = {
     alreadyRegistered: "Эта почта уже зарегистрирована. Войдите.",
     genericError: "Что-то пошло не так. Попробуйте ещё раз.",
     signedIn: "Вы вошли. С возвращением!",
+    rateLimited:
+      "Слишком много писем за короткое время. Подождите несколько минут и попробуйте снова.",
+    signupDbError: "Не удалось создать профиль для этого аккаунта. Напишите команде InternShip.",
+    redirectError:
+      "Этот адрес сайта ещё не разрешён для ссылок входа. Напишите команде InternShip.",
     signedUp: "Аккаунт создан. Добро пожаловать в InternShip!",
     loading: "Загрузка…",
   },
