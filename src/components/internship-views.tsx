@@ -84,7 +84,12 @@ function Row({ label, value }: { label: string; value: ReactNode }) {
   );
 }
 
-type Selection = { selected: boolean; applied: string | null; onToggle: () => void };
+type Selection = {
+  selected: boolean;
+  applied: string | null;
+  busy?: boolean;
+  onToggle: () => void;
+};
 
 export function InternshipCard({
   listing,
@@ -140,7 +145,12 @@ export function InternshipCard({
           </span>
         ) : (
           <label className="ix-select">
-            <input type="checkbox" checked={selection.selected} onChange={selection.onToggle} />
+            <input
+              type="checkbox"
+              checked={selection.selected}
+              disabled={selection.busy}
+              onChange={selection.onToggle}
+            />
             {c.selectToApply}
           </label>
         )}
@@ -254,14 +264,29 @@ export function InternshipPage({
               </p>
             ) : (
               <>
-                <button type="button" className="ix-apply" onClick={onApply} disabled={applying}>
-                  {applying && <Loader2 className="animate-spin" size={18} />}
-                  {c.apply} <ArrowRight size={18} aria-hidden="true" />
+                <button
+                  type="button"
+                  className="ix-apply"
+                  onClick={onApply}
+                  disabled={applying}
+                  aria-busy={applying}
+                >
+                  {applying ? (
+                    <>
+                      <Loader2 className="animate-spin" size={18} />
+                      {t.student.applying}
+                    </>
+                  ) : (
+                    <>
+                      {c.apply} <ArrowRight size={18} aria-hidden="true" />
+                    </>
+                  )}
                 </button>
                 <button
                   type="button"
                   className="ix-secondary"
                   aria-pressed={selection.selected}
+                  disabled={applying}
                   onClick={selection.onToggle}
                 >
                   {selection.selected ? c.removeSelected : c.addSelected}

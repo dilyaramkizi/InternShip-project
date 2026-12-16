@@ -236,6 +236,11 @@ const en = {
     applyDone: (n: number) =>
       `Sent ${n} ${n === 1 ? "application" : "applications"}. Track them in My applications.`,
     needCv: "Save your CV first — it’s what companies see when you apply.",
+    fillCv: "Fill in CV",
+    viewApps: "My applications",
+    applyDenied:
+      "The application wasn’t accepted: make sure your CV is saved and the internship is still open.",
+    applyFailed: "Couldn’t send the application. Check your connection and try again.",
     clear: "Clear",
     tasks: "Tasks",
     requirements: "Requirements",
@@ -559,6 +564,10 @@ const ru: Dict = {
     applying: "Отправка…",
     applyDone: (n: number) => `Отправлено откликов: ${n}. Следите за ними в разделе «Мои отклики».`,
     needCv: "Сначала сохраните резюме — именно его видят компании.",
+    fillCv: "Заполнить резюме",
+    viewApps: "Мои отклики",
+    applyDenied: "Отклик не принят: проверьте, что резюме сохранено, а стажировка ещё открыта.",
+    applyFailed: "Не удалось отправить отклик. Проверьте интернет и попробуйте ещё раз.",
     clear: "Сбросить",
     tasks: "Задачи",
     requirements: "Требования",

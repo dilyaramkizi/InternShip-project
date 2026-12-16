@@ -1,5 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { toast } from "sonner";
 import { BadgeCheck, CheckCircle2, Download, Loader2, Search, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -112,24 +113,56 @@ function StudentDashboard({ profile }: { profile: Profile }) {
   }
 
   async function apply(ids: string[]) {
-    if (!hasCv) return setStatus({ ok: false, text: s.needCv });
+    if (busy) return;
+    if (!hasCv) {
+      setStatus({ ok: false, text: s.needCv });
+      toast.error(s.needCv, { action: { label: s.fillCv, onClick: () => go({ tab: "cv" }) } });
+      return;
+    }
     const fresh = ids.filter((id) => !statusById.has(id));
     if (!fresh.length) return;
     setBusy(true);
-    const { error } = await supabase
-      .from("applications")
-      .insert(fresh.map((internship_id) => ({ internship_id, student_id: profile.id })));
-    setBusy(false);
-    if (error) return setStatus({ ok: false, text: t.auth.genericError });
-    track("apply_submit", { count: String(fresh.length) });
-    setSelected((prev) => new Set([...prev].filter((id) => !fresh.includes(id))));
-    setStatus({ ok: true, text: s.applyDone(fresh.length) });
-    await loadApplications();
+    setStatus(null);
+    try {
+      const { data, error } = await supabase
+        .from("applications")
+        .insert(fresh.map((internship_id) => ({ internship_id, student_id: profile.id })))
+        .select("*, internships(title, companies(name))");
+      if (error) {
+        console.error("Application insert failed", error);
+        // 23505: already applied (e.g. from another tab), so the application exists.
+        if (error.code === "23505") {
+          await loadApplications().catch(() => undefined);
+          return;
+        }
+        const text = error.code === "42501" ? s.applyDenied : s.applyFailed;
+        setStatus({ ok: false, text });
+        toast.error(text);
+        return;
+      }
+      track("apply_submit", { count: String(fresh.length) });
+      // Show the new applications right away, then refresh from the server.
+      setApplications((prev) => [...((data ?? []) as Application[]), ...prev]);
+      setSelected((prev) => new Set([...prev].filter((id) => !fresh.includes(id))));
+      const text = s.applyDone(fresh.length);
+      setStatus({ ok: true, text });
+      toast.success(text, {
+        action: { label: s.viewApps, onClick: () => go({ tab: "applications" }) },
+      });
+      await loadApplications().catch((err) => console.error("Reloading applications failed", err));
+    } catch (err) {
+      console.error("Application failed", err);
+      setStatus({ ok: false, text: s.applyFailed });
+      toast.error(s.applyFailed);
+    } finally {
+      setBusy(false);
+    }
   }
 
   const selection = (id: string) => ({
     selected: selected.has(id),
     applied: statusById.get(id) ?? null,
+    busy,
     onToggle: () => toggle(id),
   });
 
@@ -424,7 +457,12 @@ function Catalog({
   onOpen,
 }: {
   listings: Listing[];
-  selection: (id: string) => { selected: boolean; applied: string | null; onToggle: () => void };
+  selection: (id: string) => {
+    selected: boolean;
+    applied: string | null;
+    busy?: boolean;
+    onToggle: () => void;
+  };
   onOpen: (id: string) => void;
 }) {
   const t = useT();

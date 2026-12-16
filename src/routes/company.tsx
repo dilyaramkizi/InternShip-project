@@ -1,3 +1,4 @@
+import { toast } from "sonner";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
@@ -618,8 +619,16 @@ function Applicants({ internship, back }: { internship: Internship; back: () => 
   }, [internship.id]);
 
   async function setStatus(a: Applicant, status: string) {
+    const previous = a.status;
     setApplicants((list) => list?.map((x) => (x.id === a.id ? { ...x, status } : x)) ?? null);
-    await supabase.from("applications").update({ status }).eq("id", a.id);
+    const { error } = await supabase.from("applications").update({ status }).eq("id", a.id);
+    if (error) {
+      console.error("Status update failed", error);
+      setApplicants(
+        (list) => list?.map((x) => (x.id === a.id ? { ...x, status: previous } : x)) ?? null,
+      );
+      toast.error(t.auth.genericError);
+    }
   }
   function view(a: Applicant) {
     setOpen(a);
