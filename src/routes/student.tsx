@@ -1,6 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { BadgeCheck, CheckCircle2, Download, Loader2, Search, Send } from "lucide-react";
+import { toast } from "sonner";
+import { BadgeCheck, CheckCircle2, Download, Loader2, RefreshCw, Search, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -101,6 +102,7 @@ function StudentDashboard({ profile }: { profile: Profile }) {
     () => new Map(applications.map((a) => [a.internship_id, a.status])),
     [applications],
   );
+  useStatusChangeToasts(applications, profile.id, !loading && !loadError);
   const go = (next: Search) => void navigate({ to: "/student", search: next });
 
   function toggle(id: string) {
@@ -112,24 +114,56 @@ function StudentDashboard({ profile }: { profile: Profile }) {
   }
 
   async function apply(ids: string[]) {
-    if (!hasCv) return setStatus({ ok: false, text: s.needCv });
+    if (busy) return;
+    if (!hasCv) {
+      setStatus({ ok: false, text: s.needCv });
+      toast.error(s.needCv, { action: { label: s.fillCv, onClick: () => go({ tab: "cv" }) } });
+      return;
+    }
     const fresh = ids.filter((id) => !statusById.has(id));
     if (!fresh.length) return;
     setBusy(true);
-    const { error } = await supabase
-      .from("applications")
-      .insert(fresh.map((internship_id) => ({ internship_id, student_id: profile.id })));
-    setBusy(false);
-    if (error) return setStatus({ ok: false, text: t.auth.genericError });
-    track("apply_submit", { count: String(fresh.length) });
-    setSelected((prev) => new Set([...prev].filter((id) => !fresh.includes(id))));
-    setStatus({ ok: true, text: s.applyDone(fresh.length) });
-    await loadApplications();
+    setStatus(null);
+    try {
+      const { data, error } = await supabase
+        .from("applications")
+        .insert(fresh.map((internship_id) => ({ internship_id, student_id: profile.id })))
+        .select("*, internships(title, companies(name))");
+      if (error) {
+        console.error("Application insert failed", error);
+        // 23505: already applied (e.g. from another tab), so the application exists.
+        if (error.code === "23505") {
+          await loadApplications().catch(() => undefined);
+          return;
+        }
+        const text = error.code === "42501" ? s.applyDenied : s.applyFailed;
+        setStatus({ ok: false, text });
+        toast.error(text);
+        return;
+      }
+      track("apply_submit", { count: String(fresh.length) });
+      // Show the new applications right away, then refresh from the server.
+      setApplications((prev) => [...((data ?? []) as Application[]), ...prev]);
+      setSelected((prev) => new Set([...prev].filter((id) => !fresh.includes(id))));
+      const text = s.applyDone(fresh.length);
+      setStatus({ ok: true, text });
+      toast.success(text, {
+        action: { label: s.viewApps, onClick: () => go({ tab: "applications" }) },
+      });
+      await loadApplications().catch((err) => console.error("Reloading applications failed", err));
+    } catch (err) {
+      console.error("Application failed", err);
+      setStatus({ ok: false, text: s.applyFailed });
+      toast.error(s.applyFailed);
+    } finally {
+      setBusy(false);
+    }
   }
 
   const selection = (id: string) => ({
     selected: selected.has(id),
     applied: statusById.get(id) ?? null,
+    busy,
     onToggle: () => toggle(id),
   });
 
@@ -237,7 +271,12 @@ function StudentDashboard({ profile }: { profile: Profile }) {
           {applyBar}
         </div>
       ) : (
-        <Applications applications={applications} goBrowse={() => go({})} />
+        <Applications
+          applications={applications}
+          goBrowse={() => go({})}
+          openInternship={(id) => go({ internship: id })}
+          refresh={loadApplications}
+        />
       )}
     </>
   );
@@ -266,20 +305,25 @@ function CvEditor({
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const parsed = cvSchema.safeParse(cv);
-    if (!parsed.success)
-      return setStatus({
-        ok: false,
-        text: `${f[parsed.error.issues[0]?.path[0] as keyof typeof f] ?? ""} — ${t.auth.genericError}`,
-      });
+    if (!parsed.success) {
+      const text = `${f[parsed.error.issues[0]?.path[0] as keyof typeof f] ?? ""} — ${t.auth.genericError}`;
+      toast.error(text);
+      return setStatus({ ok: false, text });
+    }
     setBusy(true);
     const { error } = await supabase
       .from("student_cvs")
       .upsert({ ...parsed.data, user_id: profile.id, updated_at: new Date().toISOString() });
     setBusy(false);
-    if (error) return setStatus({ ok: false, text: t.auth.genericError });
+    if (error) {
+      console.error("CV save failed", error);
+      toast.error(t.auth.genericError);
+      return setStatus({ ok: false, text: t.auth.genericError });
+    }
     track("cv_saved", {});
     onSaved();
     setStatus({ ok: true, text: t.student.saved });
+    toast.success(t.student.saved);
   }
 
   const text = (key: "full_name" | "headline" | "phone" | "telegram", ph?: string, max = 120) => (
@@ -424,7 +468,12 @@ function Catalog({
   onOpen,
 }: {
   listings: Listing[];
-  selection: (id: string) => { selected: boolean; applied: string | null; onToggle: () => void };
+  selection: (id: string) => {
+    selected: boolean;
+    applied: string | null;
+    busy?: boolean;
+    onToggle: () => void;
+  };
   onOpen: (id: string) => void;
 }) {
   const t = useT();
@@ -490,37 +539,144 @@ function Catalog({
   );
 }
 
+/** Tells the student about status changes made by companies since their last visit. */
+function useStatusChangeToasts(applications: Application[], userId: string, ready: boolean) {
+  const t = useT();
+  useEffect(() => {
+    if (!ready) return;
+    let seen: Record<string, string> = {};
+    try {
+      seen = JSON.parse(localStorage.getItem(seenKey(userId)) ?? "{}") as Record<string, string>;
+    } catch {
+      seen = {};
+    }
+    for (const a of applications) {
+      const before = seen[a.id];
+      if (before && before !== a.status)
+        toast.info(
+          t.student.statusChanged(a.internships?.title ?? "", t.status[a.status] ?? a.status),
+        );
+    }
+    localStorage.setItem(
+      seenKey(userId),
+      JSON.stringify(Object.fromEntries(applications.map((a) => [a.id, a.status]))),
+    );
+  }, [applications, userId, ready, t]);
+}
+
+const steps = ["Sent", "Viewed", "Interview", "Offer"] as const;
+const seenKey = (userId: string) => `internship:seen-status:${userId}`;
+
 function Applications({
   applications,
   goBrowse,
+  openInternship,
+  refresh,
 }: {
   applications: Application[];
   goBrowse: () => void;
+  openInternship: (id: string) => void;
+  refresh: () => Promise<void>;
 }) {
   const t = useT();
+  const s = t.student;
+  const [refreshing, setRefreshing] = useState(false);
+
+  async function reload() {
+    setRefreshing(true);
+    try {
+      await refresh();
+    } catch {
+      toast.error(t.auth.genericError);
+    } finally {
+      setRefreshing(false);
+    }
+  }
+
   if (!applications.length)
     return (
       <p className="dash-empty">
-        {t.student.noApps}{" "}
+        {s.noApps}{" "}
         <button type="button" className="underline" onClick={goBrowse}>
-          {t.student.tabs.companies} →
+          {s.tabs.companies} →
         </button>
       </p>
     );
+
+  const count = (...statuses: string[]) =>
+    applications.filter((a) => statuses.includes(a.status)).length;
+  const summary = [
+    [s.summary.total, applications.length],
+    [s.summary.review, count("Sent", "Viewed")],
+    [s.summary.interview, count("Interview")],
+    [s.summary.offer, count("Offer")],
+  ] as const;
+
   return (
-    <div className="soft-card app-list">
-      {applications.map((a) => (
-        <div key={a.id} className="app-row">
-          <span>
-            <strong>{a.internships?.title}</strong>
-            <span className="job-company"> · {a.internships?.companies?.name}</span>
-            <span className="job-company block">
-              {t.student.appliedOn} {new Date(a.created_at).toLocaleDateString()}
-            </span>
-          </span>
-          <b className={`status s-${a.status.toLowerCase()}`}>{t.status[a.status] ?? a.status}</b>
-        </div>
-      ))}
+    <div className="ix track">
+      <div className="track-head">
+        <p className="section-intro">{s.trackIntro}</p>
+        <Button
+          type="button"
+          variant="outline"
+          className="rounded-full"
+          disabled={refreshing}
+          onClick={() => void reload()}
+        >
+          <RefreshCw className={refreshing ? "animate-spin" : ""} />
+          {s.refresh}
+        </Button>
+      </div>
+      <div className="track-summary">
+        {summary.map(([label, value]) => (
+          <div key={label} className="track-stat">
+            <b>{value}</b>
+            <span>{label}</span>
+          </div>
+        ))}
+      </div>
+      <div className="track-list">
+        {applications.map((a) => {
+          const declined = a.status === "Declined";
+          const reached = steps.indexOf(a.status as (typeof steps)[number]);
+          return (
+            <article key={a.id} className="soft-card track-card">
+              <div className="track-card-head">
+                <span>
+                  <strong>{a.internships?.title}</strong>
+                  <span className="job-company"> · {a.internships?.companies?.name}</span>
+                  <span className="job-company block">
+                    {s.appliedOn} {new Date(a.created_at).toLocaleDateString()}
+                  </span>
+                </span>
+                <b className={`status s-${a.status.toLowerCase()}`}>
+                  {t.status[a.status] ?? a.status}
+                </b>
+              </div>
+              <ol className={`track-steps ${declined ? "is-declined" : ""}`}>
+                {steps.map((step, i) => (
+                  <li
+                    key={step}
+                    className={!declined && i <= reached ? "done" : ""}
+                    aria-current={!declined && i === reached ? "step" : undefined}
+                  >
+                    <span className="track-dot" aria-hidden="true" />
+                    {t.status[step]}
+                  </li>
+                ))}
+              </ol>
+              <p className="track-hint">{s.statusHint[a.status]}</p>
+              <button
+                type="button"
+                className="ix-more self-start"
+                onClick={() => openInternship(a.internship_id)}
+              >
+                {s.openInternship} →
+              </button>
+            </article>
+          );
+        })}
+      </div>
     </div>
   );
 }

@@ -324,3 +324,24 @@ h1 { font-size:48px; line-height:1.1; margin:0 0 20px; }
  .ix-grid {grid-template-columns:1fr;} .ix-card {padding:20px;} .ix-hero, .ix-main {padding:22px;} .ix-hero-text h1 {font-size:30px;} .ix-aside {position:static;}
 }
 @media(prefers-reduced-motion:reduce) { *,*::before,*::after {animation:none!important; transition:none!important; scroll-behavior:auto!important;} .reveal {opacity:1; transform:none;} .path-line {transform:none;} .soft-card:hover {transform:none;} }
+/* Application tracker */
+.s-declined { background:color-mix(in oklch, var(--muted-foreground) 14%, var(--card)); }
+.track { display:flex; flex-direction:column; gap:20px; padding-bottom:48px; }
+.track-head { display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; }
+.track-head .section-intro { margin:0; }
+.track-summary { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:12px; }
+.track-stat { background:#fff; border:1px solid var(--ix-line); border-radius:16px; padding:16px 18px; display:flex; flex-direction:column; gap:2px; }
+.track-stat b { font-size:28px; font-weight:800; line-height:1.1; }
+.track-stat span { font-size:13px; color:var(--ix-muted); font-weight:600; }
+.track-list { display:flex; flex-direction:column; gap:14px; }
+.track-card { padding:20px 22px; display:flex; flex-direction:column; gap:14px; }
+.track-card-head { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; }
+.track-steps { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:6px; margin:0; padding:0; list-style:none; }
+.track-steps li { display:flex; flex-direction:column; gap:8px; font-size:13px; font-weight:600; color:var(--ix-muted); }
+.track-dot { display:block; height:6px; border-radius:999px; background:var(--ix-line); }
+.track-steps li.done { color:var(--ix-ink); }
+.track-steps li.done .track-dot { background:var(--ix-ok-fg); }
+.track-steps li[aria-current="step"] { font-weight:800; }
+.track-steps.is-declined .track-dot { background:color-mix(in oklch, var(--ix-line) 60%, #d9d4cc); }
+.track-hint { margin:0; font-size:14px; color:var(--ix-body); }
+@media(max-width:640px) { .track-summary { grid-template-columns:repeat(2, minmax(0,1fr)); } .track-steps li { font-size:11px; } }

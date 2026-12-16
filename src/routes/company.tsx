@@ -1,3 +1,4 @@
+import { toast } from "sonner";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
@@ -205,7 +206,12 @@ function CompanyForm({
       ? await supabase.from("companies").update(values).eq("id", company.id)
       : await supabase.from("companies").insert({ ...values, owner_id: ownerId ?? null });
     setBusy(false);
-    if (err) return setError(t.auth.genericError);
+    if (err) {
+      console.error("Company save failed", err);
+      toast.error(t.auth.genericError);
+      return setError(t.auth.genericError);
+    }
+    toast.success(c.companySaved);
     onSaved();
   }
   return (
@@ -330,12 +336,20 @@ function Positions({
       </p>
     );
   async function setOpen(i: Internship, isOpen: boolean) {
-    await supabase.from("internships").update({ is_open: isOpen }).eq("id", i.id);
+    const { error } = await supabase.from("internships").update({ is_open: isOpen }).eq("id", i.id);
+    if (error) {
+      console.error("Open/close failed", error);
+      toast.error(t.auth.genericError);
+    } else toast.success(isOpen ? c.nowOpen : c.nowClosed);
     reload();
   }
   async function remove(i: Internship) {
     if (!window.confirm(c.confirmRemove)) return;
-    await supabase.from("internships").delete().eq("id", i.id);
+    const { error } = await supabase.from("internships").delete().eq("id", i.id);
+    if (error) {
+      console.error("Delete failed", error);
+      toast.error(t.auth.genericError);
+    } else toast.success(c.removed);
     reload();
   }
   return (
@@ -450,7 +464,12 @@ function InternshipForm({
       ? await supabase.from("internships").update(values).eq("id", initial.id)
       : await supabase.from("internships").insert(values);
     setBusy(false);
-    if (err) return setError(t.auth.genericError);
+    if (err) {
+      console.error("Internship save failed", err);
+      toast.error(t.auth.genericError);
+      return setError(t.auth.genericError);
+    }
+    toast.success(f.saved);
     if (!initial) track("internship_created", { format: values.format ?? "unspecified" });
     onDone();
   }
@@ -618,8 +637,16 @@ function Applicants({ internship, back }: { internship: Internship; back: () => 
   }, [internship.id]);
 
   async function setStatus(a: Applicant, status: string) {
+    const previous = a.status;
     setApplicants((list) => list?.map((x) => (x.id === a.id ? { ...x, status } : x)) ?? null);
-    await supabase.from("applications").update({ status }).eq("id", a.id);
+    const { error } = await supabase.from("applications").update({ status }).eq("id", a.id);
+    if (error) {
+      console.error("Status update failed", error);
+      setApplicants(
+        (list) => list?.map((x) => (x.id === a.id ? { ...x, status: previous } : x)) ?? null,
+      );
+      toast.error(t.auth.genericError);
+    } else if (status !== "Viewed") toast.success(c.statusSet(t.status[status] ?? status));
   }
   function view(a: Applicant) {
     setOpen(a);
