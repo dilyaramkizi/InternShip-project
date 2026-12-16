@@ -299,6 +299,7 @@ export type Database = {
       is_company_member: { Args: { cid: string }; Returns: boolean }
       my_company_id: { Args: never; Returns: string | null }
       my_role: { Args: never; Returns: string | null }
+      respond_to_offer: { Args: { app_id: string; accept: boolean }; Returns: string }
     }
     Enums: {
       [_ in never]: never

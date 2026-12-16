@@ -619,6 +619,23 @@ function Applicants({ internship, back }: { internship: Internship; back: () => 
       if (cvs.error || profiles.error) return setFailed(true);
       const cvBy = new Map((cvs.data ?? []).map((row) => [row.user_id, row]));
       const emailBy = new Map((profiles.data ?? []).map((p) => [p.id, p.email]));
+      const seenKey = `internship:company-seen:${internship.id}`;
+      let seen: Record<string, string> = {};
+      try {
+        seen = JSON.parse(localStorage.getItem(seenKey) ?? "{}") as Record<string, string>;
+      } catch {
+        seen = {};
+      }
+      for (const a of apps.data ?? []) {
+        if (seen[a.id] === a.status) continue;
+        const name = cvBy.get(a.student_id)?.full_name || emailBy.get(a.student_id) || "";
+        if (a.status === "Accepted") toast.success(c.studentAccepted(name));
+        else if (a.status === "OfferDeclined") toast.info(c.studentDeclined(name));
+      }
+      localStorage.setItem(
+        seenKey,
+        JSON.stringify(Object.fromEntries((apps.data ?? []).map((a) => [a.id, a.status]))),
+      );
       setApplicants(
         (apps.data ?? []).flatMap((a) => {
           const row = cvBy.get(a.student_id);
@@ -634,7 +651,7 @@ function Applicants({ internship, back }: { internship: Internship; back: () => 
         }),
       );
     })();
-  }, [internship.id]);
+  }, [internship.id, c]);
 
   async function setStatus(a: Applicant, status: string) {
     const previous = a.status;
@@ -677,7 +694,7 @@ function Applicants({ internship, back }: { internship: Internship; back: () => 
               <span className="label">{c.total}</span>
               <strong>{applicants.length}</strong>
             </div>
-            {pilotRules.applicationStatuses.map((s) => (
+            {[...pilotRules.applicationStatuses, "Accepted" as const].map((s) => (
               <div key={s} className="soft-card stat-tile">
                 <span className="label">{t.status[s]}</span>
                 <strong>{applicants.filter((a) => a.status === s).length}</strong>
@@ -744,17 +761,26 @@ function Applicants({ internship, back }: { internship: Internship; back: () => 
                       </span>
                     </span>
                     <span className="applicant-actions">
-                      <select
-                        aria-label={c.statusLabel}
-                        value={a.status}
-                        onChange={(e) => void setStatus(a, e.target.value)}
-                      >
-                        {pilotRules.applicationStatuses.map((s) => (
-                          <option key={s} value={s}>
-                            {t.status[s]}
-                          </option>
-                        ))}
-                      </select>
+                      {(pilotRules.studentDecisions as readonly string[]).includes(a.status) ? (
+                        <b
+                          className={`status s-${a.status.toLowerCase()}`}
+                          title={c.decidedByStudent}
+                        >
+                          {t.status[a.status]}
+                        </b>
+                      ) : (
+                        <select
+                          aria-label={c.statusLabel}
+                          value={a.status}
+                          onChange={(e) => void setStatus(a, e.target.value)}
+                        >
+                          {pilotRules.applicationStatuses.map((s) => (
+                            <option key={s} value={s}>
+                              {t.status[s]}
+                            </option>
+                          ))}
+                        </select>
+                      )}
                       <Button
                         variant="outline"
                         size="sm"
